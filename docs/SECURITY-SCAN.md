@@ -2,7 +2,7 @@
 
 # v0.2.0 security validation
 
-Date: 2026-12-01 America/Los_Angeles (scanner JSON timestamps use UTC).
+Date: 2026-12-02 America/Los_Angeles (scanner JSON timestamps use UTC).
 
 ## Recorded gates
 
@@ -18,6 +18,11 @@ Date: 2026-12-01 America/Los_Angeles (scanner JSON timestamps use UTC).
 The initial pinned bases reported CVE-2026-107494 and CVE-2026-124709 against
 OS OpenSSL 3.5.9 packages. Exact 3.5.10-r0 packages now patch both built images;
 the original unpatched vendor bases are not the runtime images.
+
+Publication-time hosted scanning also found CVE-2026-140044 in the base BusyBox
+packages. Both Dockerfiles now pin busybox, busybox-binsh and ssl_client to
+1.37.0-r32. Fresh local scans of both patched images passed the same gates;
+the inventories have been regenerated. Hosted Trivy is explicitly v0.77.0.
 
 Node separately embeds OpenSSL 3.5.9. Runtime inspection reports
 openssl_quic=false and no built-in QUIC module, and the runtime validator asserts

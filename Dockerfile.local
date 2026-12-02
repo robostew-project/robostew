@@ -6,7 +6,7 @@ LABEL com.robostew.owned="true" com.robostew.component="control-plane" org.openc
 
 # RoboStew uses only Node.js built-ins at runtime. Remove unused package-manager
 # trees so their tooling-only dependencies are not shipped in the final image.
-RUN apk add --no-cache libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 \
+RUN apk add --no-cache libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 busybox=1.37.0-r32 busybox-binsh=1.37.0-r32 ssl_client=1.37.0-r32 \
     && rm -rf \
     /opt/yarn* \
     /usr/local/bin/corepack \

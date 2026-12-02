@@ -43,6 +43,7 @@ jobs:
       - name: Scan source, configuration, and secrets
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: v0.77.0
           scan-type: fs
           scan-ref: .
           scanners: vuln,secret,misconfig
@@ -54,6 +55,7 @@ jobs:
       - name: Scan local container image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: v0.77.0
           scan-type: image
           image-ref: robostew-ci:0.2.0
           scanners: vuln,secret,misconfig
@@ -64,6 +66,7 @@ jobs:
       - name: Scan patched state-store image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: v0.77.0
           scan-type: image
           image-ref: robostew-ci-store:0.2.0
           scanners: vuln,secret,misconfig
