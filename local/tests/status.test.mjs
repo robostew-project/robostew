@@ -13,7 +13,7 @@ test("status refuses a different instance/port before requesting dashboard data"
   await writeFile(join(dir,"docker"),'#!/bin/sh\ncase "$1" in ps) printf "%s" "$ROBOSTEW_TEST_CONTAINER";; *) exit 0;; esac\n');
   await writeFile(join(dir,"curl"),'#!/bin/sh\nprintf called >> "$ROBOSTEW_TEST_LOG"\nprintf "{\\"state\\":\\"running\\"}"\n');
   await chmod(join(dir,"docker"),0o755);await chmod(join(dir,"curl"),0o755);
-  const env={...process.env,PATH:dir+":"+process.env.PATH,ROBOSTEW_TEST_CONTAINER:"",ROBOSTEW_TEST_LOG:join(dir,"requests")};
+  const env={...process.env,ROBOSTEW_INSTANCE:"robostew-v020",ROBOSTEW_PORT:"8080",PATH:dir+":"+process.env.PATH,ROBOSTEW_TEST_CONTAINER:"",ROBOSTEW_TEST_LOG:join(dir,"requests")};
   await assert.rejects(exec(root+"robostew",["status"],{env,cwd:root}),e=>/Selected instance is not running/.test(e.stderr));
   await assert.rejects(readFile(join(dir,"requests")));
   const result=await exec(root+"robostew",["status"],{env:{...env,ROBOSTEW_TEST_CONTAINER:"owned"},cwd:root});

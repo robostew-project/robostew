@@ -60,6 +60,11 @@ exit 1
     log,
     env: {
       ...process.env,
+      ROBOSTEW_INSTANCE: "robostew-v020",
+      ROBOSTEW_PORT: "8080",
+      ROBOSTEW_RESOURCE_MISMATCH: "false",
+      ROBOSTEW_IMAGE_MISMATCH: "false",
+      ROBOSTEW_STORE_REMOVE_FAIL: "false",
       PATH: `${directory}:${process.env.PATH}`,
       ROBOSTEW_DOCKER_LOG: log,
       ROBOSTEW_IMAGE_STATE: imageState,
