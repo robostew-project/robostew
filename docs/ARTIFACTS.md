@@ -2,7 +2,8 @@
 
 # v0.2.0 artifact index
 
-This is a source release candidate. Nothing here authorizes publication.
+This is the v0.2.0 source-release artifact index. See the GitHub release for
+the downloadable source package, inventories, evidence and checksums.
 
 | Artifact | Location / purpose |
 | --- | --- |
@@ -34,7 +35,7 @@ machine. Robot identity/result semantics are explicitly simulated.
 Browser chrome/URLs, credentials, private addresses and host identities are absent.
 No tutorial video is included.
 
-## Local package, not yet an uploaded release
+## Source package and provenance
 
 After the final commit is tested, prepare a Git source archive (tracked files
 only), SHA-256 checksums, and a manifest naming the exact commit/tree and acceptance
@@ -44,5 +45,5 @@ ignored internal implementation plan.
 
 The Git source archive contains the public reference source as well as the
 runnable local core; it is not just dashboard assets. It does not include the
-historical private Azure/Dell deployment tree. No public tag, release assets,
-hosted CI result or anonymous GitHub clone is claimed before publication.
+historical private Azure/Dell deployment tree. Hosted CI and anonymous public-clone results belong to the release's publication
+evidence; these are separate from the dated local acceptance record.

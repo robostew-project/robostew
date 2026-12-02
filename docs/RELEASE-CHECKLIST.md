@@ -2,7 +2,8 @@
 
 # v0.2.0 release checklist
 
-The candidate is local. This checklist is not authorization to push or publish.
+The maintainer authorized v0.2.0 publication on 2026-12-02. This checklist
+separates local acceptance from hosted publication checks.
 
 ## Technical acceptance
 
@@ -19,9 +20,9 @@ The candidate is local. This checklist is not authorization to push or publish.
 
 The [validation record](V0.2.0-VALIDATION.md) supplies actual results, not this list.
 
-## Explicit publication actions still requiring approval
+## Publication checks
 
-1. Confirm candidate and release notes; decide whether to publish the development branch or merge.
+1. Confirm the validated source and release notes; preserve the v0.1.0 tag.
 2. Push only approved changes; preserve main history and the v0.1.0 tag.
 3. Verify hosted CI on the exact commit and GitHub private vulnerability reporting.
 4. Create the signed v0.2.0 tag and GitHub release; attach approved artifacts.

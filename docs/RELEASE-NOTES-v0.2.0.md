@@ -2,9 +2,9 @@
 
 # RoboStew v0.2.0 — Resilience
 
-Local release candidate; not yet published.
-
 Observe failures. Preserve evidence. Verify recovery.
+
+**Tutorial coming soon.** Start with the [written quickstart](QUICKSTART.md).
 
 ## Changed since v0.1.0
 
@@ -18,7 +18,7 @@ Observe failures. Preserve evidence. Verify recovery.
 - Controlled delay/error/telemetry-loss scenarios and expanded acceptance evidence.
 - Updated architecture, scope, quickstart, security boundaries and dependency inventory.
 
-Unused v0.1 runtime modules are removed from this candidate; v0.1.0 source remains
+Unused v0.1 runtime modules are removed from v0.2.0; v0.1.0 source remains
 in its unchanged tag. There is no in-place volume migration.
 
 ## Deliberate boundaries
@@ -26,4 +26,4 @@ in its unchanged tag. There is no in-place volume migration.
 Apple Silicon macOS only, validated on one Mac. Simulated robots and synthetic
 results; no physical control, automatic remediation, installed AI, GPU, Kubernetes
 or cloud deployment. See [validation](V0.2.0-VALIDATION.md) and
-[limitations](LIMITATIONS.md). No tutorial video is included.
+[limitations](LIMITATIONS.md). A captioned tutorial is planned; no delivery date is promised.

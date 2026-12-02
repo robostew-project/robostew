@@ -11,10 +11,11 @@ make real HTTP requests to a synthetic inspection service. The dashboard shows
 measured task outcomes, affected clients, incident evidence and sustained recovery
 instead of equating a running container with healthy work.
 
-**Candidate status:** v0.2.0 is being validated locally; it is not published yet.
-GitHub's existing main/tag may still describe v0.1.0. The clone commands below
-apply once the v0.2.0 tag is published. From an approved local candidate checkout,
-start directly with `./robostew start`.
+**v0.2.0 — Resilience.** See the [release notes](docs/RELEASE-NOTES-v0.2.0.md)
+and [validation evidence](docs/V0.2.0-VALIDATION.md).
+
+**Tutorial coming soon.** Meanwhile, the written quickstart and bounded scenarios
+below walk through healthy operation, failure evidence and verified recovery.
 
 Created and maintained by **Anatoli Fomenko** — [GitHub](https://github.com/afomenko) · [LinkedIn](https://www.linkedin.com/in/anatolifomenko)
 

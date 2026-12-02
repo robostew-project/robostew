@@ -16,8 +16,8 @@
 - Historical Azure/Dell/EVE evidence is not current provider availability or a deployable kit.
 - Browser checks and controller tests are not every browser, screen reader or accessibility audit.
 - Warm-cache installation timing is not a cold-download guarantee.
-- v0.2.0 remains a local candidate until approved publication; hosted CI and anonymous
-  GitHub cloning of the final tag cannot be proven before that tag is public.
+- Local validation is separate from hosted CI and anonymous GitHub clone checks;
+  consult the GitHub release and Actions for their publication-time results.
 
 See [validation](V0.2.0-VALIDATION.md) for exact results and
 [scope](V0.2.0-SCOPE.md) for release boundaries.

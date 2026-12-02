@@ -2,8 +2,8 @@
 
 # macOS quickstart — v0.2.0
 
-This document describes the local v0.2.0 candidate. The v0.2.0 GitHub tag is not
-published yet; do not expect current public main to contain these changes.
+This document describes RoboStew v0.2.0. **Tutorial coming soon.** The written
+steps below are complete and do not require a video.
 
 ## Prerequisites and installation
 
@@ -11,7 +11,7 @@ Validated on one Apple Silicon Mac only. Install Git and Docker Desktop with
 Compose, start Docker Desktop, and use a modern browser. No host Node.js or
 database is needed. Network access is needed to clone and obtain base images.
 
-After the tag is published:
+Clone the versioned release:
 
 ```sh
 git clone --branch v0.2.0 https://github.com/robostew-project/robostew.git
@@ -19,7 +19,7 @@ cd robostew
 ./robostew start
 ```
 
-In the existing approved candidate checkout, just run `./robostew start`.
+If you already have the v0.2.0 checkout, run `./robostew start`.
 Open the printed loopback URL (default `http://127.0.0.1:8080`).
 The development preview uses `ROBOSTEW_PORT=8082 ./robostew start`.
 
