@@ -2,6 +2,16 @@
 
 All notable public changes will be recorded here.
 
+## 0.2.0 — local candidate, 2026-12-01
+
+- Real HTTP task measurements, robot/service/incident drill-downs and explicit simulation labels.
+- Performance and telemetry-gap incidents with sustained recovery verification.
+- Bounded durable collector replay, loss reporting and restart-aware freshness.
+- Scoped private intake, instance-aware status and tested lifecycle/removal boundaries.
+- Reconciled macOS documentation, architecture, dependency/security evidence and screenshots.
+- No autonomous repair, physical robot control or expanded platform support.
+- Not published yet; see docs/RELEASE-NOTES-v0.2.0.md.
+
 ## 0.1.0 — 2026-08-15
 
 Initial open-source release:

@@ -7,26 +7,19 @@ const client = new RespClient({
   port: process.env.REDIS_PORT || 6379,
 });
 
-async function readJson(key, fallback) {
-  const raw = await client.get(key);
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-
 async function writeJson(key, value) {
   await client.set(key, JSON.stringify(value));
 }
 
 export const store = {
   ping: () => client.ping(),
-  fleet: () => readJson("robostew:fleet", { robots: [], stage: "starting", updatedAt: null }),
-  saveFleet: (value) => writeJson("robostew:fleet", value),
-  workloads: () => readJson("robostew:workloads", []),
-  saveWorkloads: (value) => writeJson("robostew:workloads", value),
-  events: () => readJson("robostew:events", []),
-  saveEvents: (value) => writeJson("robostew:events", value.slice(-80)),
+  reliability: async () => {
+    const raw = await client.get("robostew:v2:reliability");
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (value.schema !== 2 || !Array.isArray(value.events) || !Array.isArray(value.closed))
+      throw new Error("invalid_state");
+    return value;
+  },
+  saveReliability: value => writeJson("robostew:v2:reliability", value),
 };

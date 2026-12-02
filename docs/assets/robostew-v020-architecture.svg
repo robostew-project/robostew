@@ -1,0 +1,35 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650" viewBox="0 0 1200 650" role="img" aria-labelledby="title desc">
+<title id="title">RoboStew v0.2.0 single-Mac architecture</title>
+<desc id="desc">Five simulated clients issue real HTTP tasks to a synthetic service. A collector sends bounded authenticated measurements to a control plane backed by Valkey. Only the read-only dashboard is published on host loopback.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8z" fill="#72d6aa"/></marker></defs>
+<rect width="1200" height="650" rx="20" fill="#07110f"/>
+<g font-family="Arial,sans-serif" fill="#f3f8f5">
+<text x="46" y="55" font-size="30" font-weight="bold">RoboStew v0.2.0 — Resilience</text>
+<text x="46" y="87" font-size="18" fill="#b7c9c2">Observe failures. Preserve evidence. Verify recovery.</text>
+<rect x="32" y="175" width="1136" height="425" rx="18" fill="#10241e" stroke="#48675b"/>
+<text x="52" y="206" font-size="18">Docker Desktop · one Apple Silicon Mac · private backend network</text>
+<rect x="62" y="272" width="250" height="110" rx="12" fill="#183b2e" stroke="#72d6aa"/>
+<text x="82" y="307" font-size="22" font-weight="bold">Five robot clients</text>
+<text x="82" y="337" font-size="16">Simulated identities and roles</text><text x="82" y="361" font-size="16">Actual task timing / outcomes</text>
+<rect x="62" y="460" width="250" height="100" rx="12" fill="#183b2e" stroke="#72d6aa"/>
+<text x="82" y="495" font-size="21" font-weight="bold">Inspection service</text>
+<text x="82" y="523" font-size="16">Synthetic results · real HTTP</text><text x="82" y="546" font-size="16">Bounded delay / error scenarios</text>
+<rect x="430" y="310" width="260" height="135" rx="12" fill="#183b2e" stroke="#72d6aa"/>
+<text x="450" y="345" font-size="22" font-weight="bold">Collector</text>
+<text x="450" y="375" font-size="16">Fixed reads and functional probe</text><text x="450" y="401" font-size="16">12-frame / 60-second journal</text><text x="450" y="426" font-size="16">Scoped authenticated delivery</text>
+<rect x="835" y="272" width="280" height="140" rx="12" fill="#293024" stroke="#f4a261"/>
+<text x="855" y="307" font-size="22" font-weight="bold">Control plane</text>
+<text x="855" y="337" font-size="16">Projection · freshness · incidents</text><text x="855" y="363" font-size="16">Read-only dashboard / API / metrics</text><text x="855" y="389" font-size="16">Separate private intake</text>
+<rect x="835" y="490" width="280" height="70" rx="12" fill="#183b2e" stroke="#72d6aa"/>
+<text x="855" y="519" font-size="20" font-weight="bold">Valkey state store</text><text x="855" y="544" font-size="16">Bounded history · AOF persistence</text>
+<rect x="835" y="108" width="280" height="59" rx="12" fill="#293024" stroke="#f4a261"/>
+<text x="855" y="135" font-size="19" font-weight="bold">Operator browser</text><text x="855" y="157" font-size="15">Only host-published endpoint: loopback</text>
+<text x="49" y="632" font-size="15" fill="#b7c9c2">No physical motion · No autonomous repair · No cloud or AI dependency · One-off bootstrap initializes owned volumes</text>
+</g>
+<g stroke="#72d6aa" stroke-width="2.5" fill="none" marker-end="url(#arrow)">
+<path d="M187 382V460"/><path d="M312 325H370V350H430"/><path d="M312 505H375V416H430"/><path d="M690 375H835"/><path d="M975 412V490"/><path d="M975 167V272"/>
+</g>
+<g font-family="Arial,sans-serif" font-size="14" fill="#b7c9c2">
+<text x="200" y="429">Real HTTP tasks</text><text x="319" y="307">Measurements</text><text x="318" y="536">Probe</text><text x="703" y="354">Private intake</text>
+</g></svg>

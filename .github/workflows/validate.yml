@@ -35,7 +35,11 @@ jobs:
       - name: Markdown links
         run: node scripts/check_markdown_links.mjs .
       - name: Build local image
-        run: docker build --file Dockerfile.local --tag robostew-ci:0.1.0 .
+        run: docker build --file Dockerfile.local --tag robostew-ci:0.2.0 .
+      - name: Build patched state-store image
+        run: docker build --file Dockerfile.state-store --tag robostew-ci-store:0.2.0 .
+      - name: Independent redacted secret scan
+        run: docker run --rm --network none --mount type=bind,source="$PWD",target=/source,readonly ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /source --redact
       - name: Scan source, configuration, and secrets
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -51,19 +55,39 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
-          image-ref: robostew-ci:0.1.0
+          image-ref: robostew-ci:0.2.0
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           format: table
           exit-code: "1"
           timeout: 10m
-      - name: Scan pinned state-store image
+      - name: Scan patched state-store image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
-          image-ref: valkey/valkey:8.1.9-alpine@sha256:a038175878d66b9d274fbf8be73c0305e93798b83917647f167e18cef3c71eec
+          image-ref: robostew-ci-store:0.2.0
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           format: table
           exit-code: "1"
           timeout: 10m
+
+  runtime:
+    # Container contract coverage, not Ubuntu installation/support validation.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ROBOSTEW_INSTANCE: robostew-acceptance-ci
+      ROBOSTEW_PORT: "8084"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Full isolated runtime and lifecycle acceptance
+        run: node scripts/validate_v020_lifecycle.mjs

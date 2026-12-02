@@ -1,108 +1,121 @@
 # SPDX-License-Identifier: Apache-2.0
-name: robostew
+name: ${ROBOSTEW_INSTANCE:-robostew-v020}
+
+x-runtime: &runtime
+  image: ${COMPOSE_PROJECT_NAME:-robostew-v020}/control-plane:0.2.0
+  user: "1000:1000"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp:size=8m]
+  mem_limit: 256m
+  pids_limit: 80
+  restart: unless-stopped
+  labels: {com.robostew.owned: "true"}
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "2"}
 
 services:
   state-store:
-    image: valkey/valkey:8.1.9-alpine@sha256:a038175878d66b9d274fbf8be73c0305e93798b83917647f167e18cef3c71eec
-    command: ["valkey-server", "--appendonly", "yes", "--save", "60", "1"]
+    image: ${COMPOSE_PROJECT_NAME:-robostew-v020}/state-store:0.2.0
+    build: {context: ., dockerfile: Dockerfile.state-store, labels: {com.robostew.instance: "${COMPOSE_PROJECT_NAME:-robostew-v020}"}}
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ["valkey-server", "--appendonly", "yes", "--save", "60", "1", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction", "--auto-aof-rewrite-percentage", "100", "--auto-aof-rewrite-min-size", "16mb"]
+    volumes: [robostew-data:/data]
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 2s
       timeout: 2s
-      retries: 20
-    labels:
-      com.robostew.owned: "true"
-    volumes:
-      - robostew-data:/data
+      retries: 30
+    mem_limit: 128m
+    pids_limit: 40
     restart: unless-stopped
-
+    labels: {com.robostew.owned: "true"}
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
   control-plane:
-    build:
-      context: .
-      dockerfile: Dockerfile.local
-    image: robostew/control-plane:0.1.0
+    <<: *runtime
+    networks: [default, dashboard]
+    build: {context: ., dockerfile: Dockerfile.local, labels: {com.robostew.instance: "${COMPOSE_PROJECT_NAME:-robostew-v020}"}}
     command: ["node", "local/server.mjs"]
     environment:
       REDIS_HOST: state-store
       REDIS_PORT: "6379"
-      SIMULATOR_URL: http://simulator:8090
+      ROBOSTEW_LATENCY_MS: "${ROBOSTEW_LATENCY_MS:-500}"
+      ROBOSTEW_ERROR_RATIO: "${ROBOSTEW_ERROR_RATIO:-0.1}"
+    volumes: [robostew-credentials:/run/robostew:ro]
+    ports: ["127.0.0.1:${ROBOSTEW_PORT:-8080}:8080"]
     depends_on:
-      state-store:
-        condition: service_healthy
+      state-store: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 2s
-      timeout: 2s
+      timeout: 3s
       retries: 30
-    labels:
-      com.robostew.owned: "true"
-    ports:
-      - "127.0.0.1:${ROBOSTEW_PORT:-8080}:8080"
-    restart: unless-stopped
-
-  simulator:
-    image: robostew/control-plane:0.1.0
-    command: ["node", "local/simulator.mjs"]
-    environment:
-      CONTROL_PLANE_URL: http://control-plane:8080
+  inspection:
+    <<: *runtime
+    command: ["node", "local/inspection.mjs"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8100/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  clients:
+    <<: *runtime
+    command: ["node", "local/clients.mjs"]
     depends_on:
-      control-plane:
-        condition: service_healthy
+      inspection: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 2s
-      timeout: 2s
+      interval: 3s
+      timeout: 3s
       retries: 20
-    labels:
-      com.robostew.owned: "true"
-    restart: unless-stopped
-
-  workload-inspection:
-    image: robostew/control-plane:0.1.0
-    command: ["node", "local/workload.mjs"]
-    environment:
-      CONTROL_PLANE_URL: http://control-plane:8080
-      WORKLOAD_ID: visual-inspection
-      WORKLOAD_ROLE: Camera inspection pipeline
+  collector:
+    <<: *runtime
+    command: ["node", "local/collector.mjs"]
+    volumes:
+      - robostew-credentials:/run/robostew:ro
+      - robostew-collector:/var/lib/robostew-collector
     depends_on:
-      control-plane:
-        condition: service_healthy
+      control-plane: {condition: service_healthy}
+      clients: {condition: service_healthy}
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8100/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 2s
-      timeout: 2s
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8093/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
       retries: 20
-    labels:
-      com.robostew.owned: "true"
-    restart: unless-stopped
-
-  workload-routing:
-    image: robostew/control-plane:0.1.0
-    command: ["node", "local/workload.mjs"]
-    environment:
-      CONTROL_PLANE_URL: http://control-plane:8080
-      WORKLOAD_ID: fleet-routing
-      WORKLOAD_ROLE: Route coordination service
-    depends_on:
-      control-plane:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8100/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 2s
-      timeout: 2s
-      retries: 20
-    labels:
-      com.robostew.owned: "true"
-    restart: unless-stopped
+  bootstrap:
+    <<: *runtime
+    profiles: [tools]
+    restart: "no"
+    user: "0:0"
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    command: ["node", "local/init-secret.mjs"]
+    volumes:
+      - robostew-credentials:/run/robostew
+      - robostew-data:/bootstrap-data
+      - robostew-collector:/bootstrap-collector
 
 networks:
   default:
-    name: robostew-local
-    labels:
-      com.robostew.owned: "true"
-
+    name: ${COMPOSE_PROJECT_NAME:-robostew-v020}-local
+    internal: true
+    labels: {com.robostew.owned: "true"}
+  dashboard:
+    name: ${COMPOSE_PROJECT_NAME:-robostew-v020}-dashboard
+    labels: {com.robostew.owned: "true"}
 volumes:
   robostew-data:
-    name: robostew-data
-    labels:
-      com.robostew.owned: "true"
+    name: ${COMPOSE_PROJECT_NAME:-robostew-v020}-data
+    labels: {com.robostew.owned: "true"}
+  robostew-credentials:
+    name: ${COMPOSE_PROJECT_NAME:-robostew-v020}-credentials
+    labels: {com.robostew.owned: "true"}
+  robostew-collector:
+    name: ${COMPOSE_PROJECT_NAME:-robostew-v020}-collector
+    labels: {com.robostew.owned: "true"}

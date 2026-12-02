@@ -13,3 +13,5 @@ dist/
 build/
 .idea/
 .vscode/
+# Local working plan is not a public deliverable.
+docs/V0.2.0-PLAN.md

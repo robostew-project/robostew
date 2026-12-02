@@ -1,100 +1,62 @@
-# RoboStew Architecture
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
-RoboStew separates a runnable local core from a more capable cloud/edge reference deployment. The local core is the default public experience; the reference topology documents integration evidence without making the quickstart cloud-dependent.
+# v0.2.0 architecture
 
-## Local edition
+![Single-Mac architecture](assets/robostew-v020-architecture.svg)
+
+Five services run in Docker Desktop on one Apple Silicon Mac:
+
+| Component | Responsibility / boundary |
+| --- | --- |
+| clients | Five simulated robot loops; real HTTP requests; bounded task measurements |
+| inspection | Synthetic classifications; healthy, slow and error scenarios |
+| collector | Fixed source/probe reads; projected journal; authenticated delivery |
+| control-plane | Validation, freshness, incidents, public projection, dashboard and metrics |
+| state-store | Valkey append-only persistence for one bounded reliability-state document |
 
 ```mermaid
 flowchart LR
-    Operator["Operator browser"] -->|"loopback HTTP"| Control["Dashboard and control-plane API"]
-    Control -->|"state and functional probes"| Valkey["Valkey state store"]
-    Simulator["Deterministic fleet simulator"] -->|"allowlisted telemetry batches"| Control
-    Inspection["Inert inspection workload"] -->|"heartbeat"| Control
-    Routing["Inert routing workload"] -->|"heartbeat"| Control
-    Control --> Truth["Runtime truth projection"]
-    Truth --> Operator
+    B[Operator browser] -->|Loopback GET| C[Control plane]
+    R[Five simulated clients] -->|Real HTTP tasks| I[Synthetic inspection service]
+    R -->|Task measurements| T[Collector]
+    I -->|Functional probe| T
+    T -->|Scoped authenticated intake| C
+    C --> V[Valkey state]
 ```
 
-All five services share the private `robostew-local` Docker network. Only the dashboard is published to the host, and it binds to `127.0.0.1` by default. Valkey, the simulator, and both workloads have no host port binding.
+The backend network is internal; only the control plane also joins a
+dashboard-facing network. Only dashboard port 8080 is published to host loopback.
+Private intake uses container port 8091. Source, inspection, probe and health
+ports are not host-published. Lab administration binds only to each target
+container's loopback and is invoked through the local launcher.
 
-## Components
+## Measurement versus availability
 
-### Dashboard and control-plane API
+Requests aim for a one-second cadence per robot; collection/evaluation is every
+five seconds. The 30-second completion-time window requires 20 samples per
+service or four per robot. p95 excludes timeouts; error ratio includes errors
+and timeouts. Probe success is not task success.
 
-- Serves the operator dashboard and allowlisted JSON APIs.
-- Accepts deterministic telemetry and inert workload heartbeats.
-- Builds public responses from explicit schemas.
-- Reports functional state rather than configuration-only readiness.
-- Uses browser security headers and loopback-only host exposure.
+Freshness uses source and receipt time. Stale/expired data cannot count as current
+health. Post-restart saved data needs a newly observed and received frame.
+Performance incidents need three new failing evaluations to open and three new
+healthy ones against their stored opening targets to recover. Telemetry gaps
+open when prior evidence loses freshness; three new fresh evaluations recover
+the gap, independently of task performance.
 
-### Valkey state store
+## Persistence and resilience
 
-- Persists the current simulated fleet, workload inventory, and bounded event timeline.
-- Uses a named RoboStew-owned volume.
-- Is not exposed to the host network.
-- Survives stop/start and non-purge uninstall workflows.
+The collector journal retains at most 12 projected frames for 60 seconds and is
+limited to 1 MiB. Atomic synced replacement supports replay after restart;
+duplicates do not advance incidents. Dropped frames are counted, not hidden.
 
-### Fleet simulator
+Valkey uses append-only persistence, bounded application history, a memory
+ceiling and bounded AOF rewrite settings. These are local persistence mechanisms,
+not replication, high availability, exactly-once delivery or power-loss guarantees.
 
-- Generates five clearly labeled simulated robots.
-- Runs a fixed four-stage scenario.
-- Sends a quiet stable heartbeat between scenario runs so telemetry freshness remains truthful without flooding the timeline.
-- Has no physical robot, host, cloud, or deployment interface.
+Runtime containers run non-root, read-only, with capabilities removed. A one-off
+root bootstrap initializes three owned volumes and a random private credential.
+Only control plane and collector mount the credential at runtime.
 
-### Inert workloads
-
-- Demonstrate two workload identities and current heartbeat reporting.
-- Run as unprivileged Node.js containers.
-- Have no host mounts and no robot-control behavior.
-
-## Runtime truth
-
-The control plane computes its overall state from:
-
-- a live Valkey `PING`;
-- telemetry presence and freshness;
-- two current workload heartbeats;
-- the API request being served.
-
-States use the shared vocabulary `available`, `configured`, `running`, `degraded`, `stopped`, and `unreachable`. The local AI component is truthfully `stopped` and optional.
-
-## Data path
-
-```text
-fixed scenario
-  -> allowlisted telemetry input
-  -> server-side projection
-  -> Valkey persistence
-  -> runtime truth and fleet APIs
-  -> browser dashboard
-```
-
-Arbitrary command strings, provider responses, host paths, usernames, private endpoints, and credentials are not part of the public API schema.
-
-## Reference architecture
-
-The separate Azure/Dell/EVE topology adds:
-
-- an Azure Ubuntu controller host;
-- Eden/Adam and Redis controller state in the separately validated reference environment;
-- a private Dell Ubuntu/libvirt host;
-- LF Edge EVE;
-- five inert EVE workloads;
-- optional managed-identity Azure AI advice;
-- an optional bounded NemoClaw/OpenShell sandbox.
-
-The reference deployment is not required by the local edition and has no kinetic robot-control authority. See `REFERENCE-DEPLOYMENT.md` for the validated boundary and limitations.
-
-## Published reference source
-
-The reviewed modules under [`reference/`](../reference/README.md) expose selected implementation patterns without copying the private deployment:
-
-- conservative runtime-state derivation;
-- recursive server-side response projection;
-- EVE workload observation reconciliation;
-- managed-identity, read-only AI request construction;
-- fixed-request NemoClaw/OpenShell policy boundaries;
-- loopback-first authenticated telemetry intake;
-- private-by-default infrastructure and warm-standby contracts.
-
-They contain no remote execution or workload-deployment path and are not dependencies of the five-service local stack.
+See [specification](V0.2.0-SPEC.md), [security boundaries](SECURITY-BOUNDARIES.md)
+and [reference deployment](REFERENCE-DEPLOYMENT.md). The latter is not this runtime.

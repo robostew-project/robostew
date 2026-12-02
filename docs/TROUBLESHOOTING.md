@@ -1,114 +1,53 @@
-# RoboStew Local Troubleshooting
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Docker Desktop is not running
+# v0.2.0 troubleshooting
 
-Symptom:
+## Docker or port unavailable
 
-```text
-RoboStew: Docker Desktop is not running. Start it and retry.
-```
+Start Docker Desktop and check `docker compose version`. For an occupied port,
+use `ROBOSTEW_PORT=8082 ./robostew start` and the same port for status.
+Do not delete unrelated containers or use global prune. A resource-name collision
+means ownership could not be verified; choose a new documented instance name
+rather than relabeling someone else's resources.
 
-Open Docker Desktop, wait until its engine is ready, and run:
+## Startup or task readiness fails
 
-```bash
-docker info
-./robostew start
-```
+Run `./robostew logs`. Initial task samples take several seconds.
+A healthy container does not guarantee enough successful tasks.
+Reset demo inputs with `./robostew scenario healthy`; wait for the window and
+sustained healthy observations. Do not expose credentials in an issue/log excerpt.
 
-## Port 8080 is already in use
+## Stale/expired evidence
 
-Choose another loopback port:
+Telemetry-loss intentionally pauses delivery while tasks continue. It expires
+automatically; `./robostew scenario healthy` resets it early.
+Last-known values do not establish current health. A dropped-batch count can
+increase when buffered frames expire. Inspect collector and service details
+rather than diagnosing a stopped service from a missing signal.
 
-```bash
-ROBOSTEW_PORT=8180 ./robostew start
-```
+## API/state store unavailable
 
-Use the same variable for later commands:
+The dashboard reports current evidence unavailable rather than preserving green
+status. Check the selected instance and Docker health. Start it again with the
+same instance/port settings; owned volumes preserve state. Do not purge as the
+first troubleshooting step: purge destroys evidence and credentials.
 
-```bash
-ROBOSTEW_PORT=8180 ./robostew status
-ROBOSTEW_PORT=8180 ./robostew demo
-```
+## Missing incident or unknown route
 
-## A container is unhealthy
+Return to overview. Closed incidents expire under bounded retention; unknown
+aliases are rejected. A bookmarked expired incident is not reconstructed from
+fabricated evidence.
 
-Inspect the local stack:
+## Recovery is not immediate
 
-```bash
-docker compose --project-name robostew --file compose.yaml ps
-./robostew logs
-```
+Performance incidents require three new healthy evaluations against their original
+opening thresholds. Clearing a fault or relaxing current settings does not
+instantly recover one. A telemetry gap can recover while task performance
+remains degraded; these are separate incident categories.
 
-The logs command follows output until you press `Control-C`. Logs should be reviewed before sharing because third-party Docker diagnostics can contain local environment details.
+## Removal/rollback
 
-## The control plane says degraded
-
-Run:
-
-```bash
-./robostew status
-```
-
-The component evidence identifies whether Valkey, telemetry freshness, or workload heartbeats failed. A degraded state is intentional when a required functional probe fails; restarting the entire stack should not be the first diagnostic step.
-
-If the simulator is stopped:
-
-```bash
-docker compose --project-name robostew --file compose.yaml start simulator
-```
-
-## The demonstration says the simulator is busy
-
-The launcher retries a bounded busy response for up to 20 seconds. If it still fails, inspect:
-
-```bash
-docker compose --project-name robostew --file compose.yaml logs simulator
-```
-
-Then retry `./robostew demo` once the current fixed scenario completes.
-
-## Preserve or reset local state
-
-Preserve data while recreating services:
-
-```bash
-./robostew uninstall
-./robostew start
-```
-
-Remove all RoboStew-owned runtime state:
-
-```bash
-./robostew uninstall --purge
-./robostew start
-```
-
-Purge is irreversible for the local event timeline. It does not affect unrelated Docker volumes.
-
-## Image pull fails
-
-Confirm Docker can reach its configured registry and retry:
-
-```bash
-docker pull valkey/valkey:8.1.9-alpine
-docker pull node:22-alpine
-./robostew start
-```
-
-Corporate proxies, registry rate limits, and network filtering are outside RoboStew's control.
-
-## Unsupported platform warning
-
-The launcher warns when the host is not Apple Silicon macOS. This does not deliberately block contributor experimentation, but the warning is accurate: `v0.1.0` supplies no compatibility or support evidence for that environment.
-
-## Report a reproducible problem
-
-Include:
-
-- operating system and architecture;
-- Docker and Compose versions;
-- the command executed;
-- the failing component and its public status evidence;
-- the smallest relevant log excerpt with local identifiers removed.
-
-Never post credentials, full environment files, private endpoints, tokens, cloud account identifiers, or raw support bundles in a public issue.
+See [installation contract](INSTALLATION-CONTRACT.md).
+When reporting a problem, include version/commit, platform/Docker versions,
+scenario and bounded non-sensitive symptoms—not raw telemetry, host identities,
+private endpoints or credentials. Security reports belong in [private reporting](../SECURITY.md).

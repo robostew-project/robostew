@@ -79,7 +79,7 @@ if [ ! -x "$TARGET/robostew" ] || [ ! -x "$TARGET/scripts/validate_local_release
 fi
 
 licensed_files=$(find "$TARGET/local" "$TARGET/reference" "$TARGET/scripts" -type f \( -name '*.mjs' -o -name '*.js' -o -name '*.sh' -o -name '*.css' -o -name '*.html' -o -name '*.yaml' -o -name '*.yml' \) -print)
-for licensed_file in "$TARGET/Dockerfile.local" "$TARGET/compose.yaml" "$TARGET/robostew" "$TARGET/.dockerignore" "$TARGET/.gitignore" "$TARGET/.github/workflows/validate.yml" $licensed_files; do
+for licensed_file in "$TARGET/Dockerfile.local" "$TARGET/Dockerfile.state-store" "$TARGET/compose.yaml" "$TARGET/robostew" "$TARGET/.dockerignore" "$TARGET/.gitignore" "$TARGET/.github/workflows/validate.yml" $licensed_files; do
   grep -Fq 'SPDX-License-Identifier: Apache-2.0' "$licensed_file" || fail "missing Apache-2.0 SPDX identifier: $licensed_file"
 done
 

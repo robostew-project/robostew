@@ -1,198 +1,136 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 set -eu
-
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-COMPOSE_FILE="$ROOT_DIR/compose.yaml"
-PROJECT_NAME=robostew
-LOCAL_IMAGE=robostew/control-plane:0.1.0
+PROJECT_NAME=${ROBOSTEW_INSTANCE:-robostew-v020}
 PORT=${ROBOSTEW_PORT:-8080}
+IMAGE="$PROJECT_NAME/control-plane:0.2.0"
+export ROBOSTEW_INSTANCE="$PROJECT_NAME"
+fail() { printf 'RoboStew: %s\n' "$*" >&2; exit 1; }
+case "$PROJECT_NAME" in robostew-*) ;; *) fail "Instance must start with robostew-." ;; esac
+case "$PROJECT_NAME" in *[!a-z0-9-]*|*-|?????????????????????????????????????????????????*) fail "Invalid instance name." ;; esac
+case "$PORT" in ''|*[!0-9]*) fail "Port must be numeric." ;; esac
+[ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || fail "Port must be 1024-65535."
 BASE_URL="http://127.0.0.1:$PORT"
-
-say() {
-  printf '%s\n' "$*"
+compose() { docker compose --project-name "$PROJECT_NAME" --file "$ROOT_DIR/compose.yaml" "$@"; }
+require_runtime() {
+  command -v docker >/dev/null || fail "Docker Desktop is required."
+  command -v curl >/dev/null || fail "curl is required."
+  docker compose version >/dev/null || fail "Docker Compose is required."
+  docker info >/dev/null 2>&1 || fail "Start Docker Desktop and retry."
 }
-
-fail() {
-  printf 'RoboStew: %s\n' "$*" >&2
-  exit 1
-}
-
-require_tools() {
-  command -v docker >/dev/null 2>&1 || fail "Docker is required."
-  command -v curl >/dev/null 2>&1 || fail "curl is required."
-  docker compose version >/dev/null 2>&1 || fail "Docker Compose is required."
-}
-
-require_daemon() {
-  docker info >/dev/null 2>&1 || fail "Docker Desktop is not running. Start it and retry."
-}
-
-platform_notice() {
-  os=$(uname -s)
-  arch=$(uname -m)
-  if [ "$os" = "Darwin" ] && [ "$arch" = "arm64" ]; then
-    say "Platform: Apple Silicon macOS (v0.1.0 validation target)"
-  else
-    say "WARNING: $os/$arch is untested for RoboStew v0.1.0; no compatibility claim is made."
-  fi
-}
-
-compose() {
-  docker compose --project-name "$PROJECT_NAME" --file "$COMPOSE_FILE" "$@"
-}
-
-wait_for_api() {
-  attempts=0
-  while [ "$attempts" -lt 60 ]; do
-    if curl --silent --fail "$BASE_URL/healthz" >/dev/null 2>&1; then
-      return 0
+check_ownership() {
+  for component in control-plane state-store; do
+    owned_image="$PROJECT_NAME/$component:0.2.0"
+    if docker image inspect "$owned_image" >/dev/null 2>&1; then
+      markers=$(docker image inspect "$owned_image" --format '{{index .Config.Labels "com.robostew.owned"}}|{{index .Config.Labels "com.robostew.instance"}}|{{index .Config.Labels "com.robostew.component"}}')
+      [ "$markers" = "true|$PROJECT_NAME|$component" ] || fail "Resource-name collision: refusing to change an unverified image."
     fi
-    attempts=$((attempts + 1))
-    sleep 1
   done
-  return 1
-}
-
-start_stack() {
-  require_tools
-  require_daemon
-  platform_notice
-  say "Building RoboStew with Node.js 22 containers..."
-  compose build
-  say "Starting the local control plane..."
-  compose up --detach --wait --remove-orphans
-  wait_for_api || fail "The control plane did not become healthy. Run './robostew logs'."
-  say "RoboStew is running: $BASE_URL"
-  say "Run './robostew demo' to execute the deterministic fleet scenario."
-}
-
-status_stack() {
-  require_tools
-  require_daemon
-  if ! curl --silent --fail "$BASE_URL/api/runtime/truth"; then
-    fail "The local control plane is not reachable at $BASE_URL."
-  fi
-  printf '\n'
-}
-
-run_demo() {
-  require_tools
-  require_daemon
-  say "Running the deterministic fleet scenario..."
-  result_file=$(mktemp)
-  attempts=0
-  status=000
-  while [ "$attempts" -lt 20 ]; do
-    status=$(curl --silent --output "$result_file" --write-out '%{http_code}' --request POST "$BASE_URL/api/demo/run") || status=000
-    if [ "$status" = "200" ]; then
-      break
-    fi
-    if [ "$status" != "409" ]; then
-      rm -f "$result_file"
-      fail "The demonstration request failed with HTTP $status."
-    fi
-    attempts=$((attempts + 1))
-    sleep 1
+  for kind in volume network; do
+    if [ "$kind" = "volume" ]; then suffixes="data credentials collector"; else suffixes="local dashboard"; fi
+    for suffix in $suffixes; do
+      name="$PROJECT_NAME-$suffix"
+      if docker "$kind" inspect "$name" >/dev/null 2>&1; then
+        project=$(docker "$kind" inspect "$name" --format '{{index .Labels "com.docker.compose.project"}}')
+        owned=$(docker "$kind" inspect "$name" --format '{{index .Labels "com.robostew.owned"}}')
+        [ "$project" = "$PROJECT_NAME" ] && [ "$owned" = "true" ] ||
+          fail "Resource-name collision: refusing to change an unverified $kind."
+      fi
+    done
   done
-  if [ "$status" != "200" ]; then
-    rm -f "$result_file"
-    fail "The simulator remained busy for 20 seconds."
-  fi
-  result=$(cat "$result_file")
-  rm -f "$result_file"
-  say "$result"
-  summary=$(curl --silent --fail "$BASE_URL/api/summary") || fail "The demonstration summary is unavailable."
-  say "$summary"
+  for id in $(docker ps --all --quiet --filter "label=com.docker.compose.project=$PROJECT_NAME"); do
+    owned=$(docker inspect "$id" --format '{{index .Config.Labels "com.robostew.owned"}}')
+    [ "$owned" = "true" ] || fail "Selected project contains an unverified container; refusing mutation."
+  done
 }
-
-stop_stack() {
-  require_tools
-  require_daemon
-  compose stop
-  say "RoboStew stopped. Persistent data was preserved."
+scenario() {
+  check_ownership
+  mode=${1:-healthy}
+  seconds=${2:-90}
+  case "$mode" in healthy|slow|errors|telemetry-loss) ;; *) fail "Use healthy, slow, errors, or telemetry-loss." ;; esac
+  case "$seconds" in ''|*[!0-9]*) fail "Duration must be 1-120 seconds." ;; esac
+  [ "$seconds" -ge 1 ] && [ "$seconds" -le 120 ] || fail "Duration must be 1-120 seconds."
+  compose exec -T inspection node local/lab.mjs healthy 1 >/dev/null
+  compose exec -T collector node local/lab.mjs healthy 1 >/dev/null
+  case "$mode" in
+    slow|errors) compose exec -T inspection node local/lab.mjs "$mode" "$seconds" ;;
+    telemetry-loss) compose exec -T collector node local/lab.mjs "$mode" "$seconds" ;;
+    healthy) printf 'Normal service and telemetry delivery restored.\n' ;;
+  esac
 }
-
-uninstall_stack() {
-  require_tools
-  require_daemon
-  purge=${1:-false}
-  if [ "$purge" = "true" ]; then
-    say "Removing RoboStew containers, network, data volume, and local control-plane image..."
-    compose down --volumes --remove-orphans
-    if docker ps --all --quiet --filter "label=com.docker.compose.project=$PROJECT_NAME" | grep -q .; then
-      fail "RoboStew containers remain after purge."
-    fi
-    if docker volume inspect robostew-data >/dev/null 2>&1; then
-      fail "The robostew-data volume remains after purge."
-    fi
-    if docker network inspect robostew-local >/dev/null 2>&1; then
-      fail "The robostew-local network remains after purge."
-    fi
-    if docker image inspect "$LOCAL_IMAGE" >/dev/null 2>&1; then
-      docker image rm "$LOCAL_IMAGE" >/dev/null 2>&1 \
-        || fail "The RoboStew local image could not be removed. Stop any non-RoboStew container using $LOCAL_IMAGE and retry."
-    fi
-    if docker image inspect "$LOCAL_IMAGE" >/dev/null 2>&1; then
-      fail "The RoboStew local image remains after purge."
-    fi
-    say "RoboStew runtime state and local image were purged. The repository, shared images, and Docker installation were not removed."
-  else
-    say "Removing RoboStew containers and network while preserving robostew-data..."
-    compose down --remove-orphans
-    say "RoboStew was uninstalled. Persistent data remains in the robostew-data Docker volume."
-    say "Run './robostew uninstall --purge' to remove that volume."
-  fi
-}
-
-show_help() {
-  cat <<'EOF'
-RoboStew local control plane
-
-Usage:
-  ./robostew start
-  ./robostew status
-  ./robostew demo
-  ./robostew stop
-  ./robostew logs
-  ./robostew uninstall
-  ./robostew uninstall --purge
-EOF
-}
-
-command_name=${1:-help}
-case "$command_name" in
+case "${1:-help}" in
   start)
-    start_stack
+    require_runtime
+    check_ownership
+    [ "$(uname -s)/$(uname -m)" = "Darwin/arm64" ] ||
+      printf 'WARNING: only the designated Apple Silicon Mac is a v0.2.0 validation target.\n'
+    compose config --quiet
+    if command -v lsof >/dev/null && lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+      own=$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT_NAME" --filter "publish=$PORT")
+      [ -n "$own" ] || fail "Port is occupied by another instance/application. Set ROBOSTEW_PORT."
+    fi
+    compose build control-plane state-store
+    compose --profile tools run --rm --no-deps bootstrap
+    compose up --detach --wait state-store control-plane inspection clients collector
+    attempts=0
+    until curl --silent --fail "$BASE_URL/readyz" >/dev/null; do
+      attempts=$((attempts + 1))
+      [ "$attempts" -lt 60 ] || fail "Task measurements are not ready. Run ./robostew logs."
+      sleep 1
+    done
+    printf 'RoboStew v0.2.0 local release candidate: %s\n' "$BASE_URL"
+    printf 'Click a robot, inspection service, or incident to inspect evidence.\n'
     ;;
   status)
-    status_stack
+    require_runtime
+    own=$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT_NAME" --filter "label=com.docker.compose.service=control-plane" --filter "publish=$PORT")
+    [ -n "$own" ] || fail "Selected instance is not running on the selected port. Check ROBOSTEW_INSTANCE and ROBOSTEW_PORT."
+    curl --silent --fail "$BASE_URL/api/snapshot" || fail "Local dashboard is unreachable."
+    printf '\n'
     ;;
+  scenario) require_runtime; scenario "${2:-healthy}" "${3:-90}" ;;
   demo)
-    run_demo
+    require_runtime
+    trap 'scenario healthy >/dev/null 2>&1 || true' EXIT
+    trap 'exit 130' INT TERM
+    scenario healthy
+    printf 'Baseline: collecting healthy task traffic for 20 seconds.\n'; sleep 20
+    for phase in slow errors telemetry-loss; do
+      printf 'Scenario: %s for 65 seconds, then 50 seconds recovery.\n' "$phase"
+      scenario "$phase" 70; sleep 65
+      scenario healthy; sleep 50
+    done
+    printf 'Demonstration complete. Inspect the incident timeline in the browser.\n'
     ;;
-  stop)
-    stop_stack
-    ;;
-  logs)
-    require_tools
-    require_daemon
-    compose logs --follow
-    ;;
+  stop) require_runtime; check_ownership; compose stop; printf 'Stopped. State and local credentials preserved.\n' ;;
+  logs) require_runtime; compose logs --tail 80 --follow ;;
   uninstall)
-    if [ "${2:-}" = "--purge" ]; then
-      uninstall_stack true
-    elif [ -n "${2:-}" ]; then
-      fail "Unknown uninstall option: $2"
-    else
-      uninstall_stack false
-    fi
-    ;;
+    require_runtime
+    check_ownership
+    case "${2:-}" in
+      '') compose down; printf 'Instance removed. Data and credential volumes preserved.\n' ;;
+      --purge)
+        printf 'Removing only %s containers, network, state, and credentials.\n' "$PROJECT_NAME"
+        compose down --volumes
+        for suffix in data credentials collector; do
+          if docker volume inspect "$PROJECT_NAME-$suffix" >/dev/null 2>&1; then fail "Owned volume remains: $suffix"; fi
+        done
+        for owned_image in "$IMAGE" "$PROJECT_NAME/state-store:0.2.0"; do
+          if docker image inspect "$owned_image" >/dev/null 2>&1; then
+            docker image rm "$owned_image" >/dev/null 2>&1 ||
+              fail "Local image is used elsewhere; it was not forcibly removed."
+          fi
+        done
+        printf 'Owned runtime state, credentials, and local images were purged. Repository and unrelated resources preserved.\n'
+        ;;
+      *) fail "Unknown uninstall option." ;;
+    esac ;;
   help|-h|--help)
-    show_help
-    ;;
-  *)
-    show_help >&2
-    fail "Unknown command: $command_name"
-    ;;
+    printf '%s\n' "RoboStew v0.2.0 local release candidate" \
+      "./robostew start | status | demo | stop | logs" \
+      "./robostew scenario healthy|slow|errors|telemetry-loss [seconds:1-120]" \
+      "./robostew uninstall [--purge]" \
+      "Optional: ROBOSTEW_PORT (default 8080), ROBOSTEW_INSTANCE (default robostew-v020)." ;;
+  *) fail "Unknown command. Run ./robostew help." ;;
 esac

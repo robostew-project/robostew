@@ -1,67 +1,77 @@
-# RoboStew
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# RoboStew — Resilience
 
 **The open control plane for robot fleets.**
 
-> Bring any robot. Add your stack. Govern them as one fleet.
+> Observe failures. Preserve evidence. Verify recovery.
 
-RoboStew `v0.1.0` is a local-first engineering release that turns deterministic simulated robot telemetry, workload heartbeats, and functional probes into one honest fleet view. It runs without a cloud account and keeps AI optional.
+RoboStew v0.2.0 demonstrates **robotic stewardship**: five simulated robot clients
+make real HTTP requests to a synthetic inspection service. The dashboard shows
+measured task outcomes, affected clients, incident evidence and sustained recovery
+instead of equating a running container with healthy work.
+
+**Candidate status:** v0.2.0 is being validated locally; it is not published yet.
+GitHub's existing main/tag may still describe v0.1.0. The clone commands below
+apply once the v0.2.0 tag is published. From an approved local candidate checkout,
+start directly with `./robostew start`.
 
 Created and maintained by **Anatoli Fomenko** — [GitHub](https://github.com/afomenko) · [LinkedIn](https://www.linkedin.com/in/anatolifomenko)
 
-![RoboStew local dashboard](docs/assets/robostew-local-dashboard.jpg)
+![RoboStew fleet task outcomes](docs/assets/robostew-local-dashboard.jpg)
 
-## Start locally
+## Five-minute orientation
 
-Prerequisites:
+Prerequisites: an Apple Silicon Mac, Git, running Docker Desktop with Compose,
+and a browser. No host Node.js, Python, database, cloud account, AI key, GPU or
+second host is required. Installation targets 5-10 minutes with prerequisites
+ready; downloads and network conditions can take longer.
 
-- an Apple Silicon Mac;
-- Git;
-- Docker Desktop running.
-
-```bash
-git clone https://github.com/robostew-project/robostew.git
+```sh
+git clone --branch v0.2.0 https://github.com/robostew-project/robostew.git
 cd robostew
 ./robostew start
-./robostew demo
 ```
 
-Open `http://127.0.0.1:8080`.
+Open `http://127.0.0.1:8080`. Click any robot, the inspection service or an
+incident to inspect evidence. Only one maintainer-owned Apple Silicon Mac has
+been validated; portability is not a support guarantee.
 
-The local stack contains five services:
+Try one bounded scenario at a time:
 
-- dashboard and control-plane API;
-- Valkey state store;
-- deterministic fleet simulator;
-- inert visual-inspection workload;
-- inert fleet-routing workload.
+```sh
+./robostew scenario slow
+./robostew scenario healthy
+./robostew scenario errors
+./robostew scenario healthy
+./robostew scenario telemetry-loss
+./robostew scenario healthy
+```
 
-No host-installed database, Node.js, Python, cloud CLI, AI key, second machine, or Ubuntu virtual machine is required.
+Allow the measurement window and three new healthy evaluations to establish
+performance recovery. Telemetry loss pauses delivery while tasks continue; it
+does not prove a service stopped. Faults automatically expire after 90 seconds
+by default. `./robostew demo` runs the sequence with recovery waits.
 
-## What the demonstration proves
+## What is real, simulated, and deliberately absent?
 
-The fixed scenario moves five simulated robots through:
+| Real | Simulated | Not included |
+| --- | --- | --- |
+| HTTP traffic, timing, errors/timeouts, collection, persistence and functional probes | Robot roles, inspection result semantics and scenario inputs | Physical motion, autonomous repair, failover, installed AI, GPU or Kubernetes |
 
-1. nominal operation;
-2. thermal, battery, and heartbeat conditions requiring attention;
-3. bounded recovery;
-4. stable operation.
+Resilience here means bounded durable telemetry buffering, deduplication,
+restart-aware truth, persistent incidents and recovery verification—not
+self-healing robot control.
 
-Runtime truth is backed by current Valkey, telemetry, and workload probes. If the simulator stops and telemetry becomes stale, the control plane reports degradation rather than leaving a static green indicator.
+The five runtime services are control plane, Valkey, clients, inspection and
+collector. A one-off bootstrap initializes private local credentials and volume
+permissions. Only the dashboard is published, on host loopback.
 
-## What it does not prove
+![Service incident evidence](docs/assets/robostew-local-operations.jpg)
 
-- No physical robot or motor is controlled.
-- No safety-rated or real-time control is provided.
-- The workloads are inert software services.
-- AI is disabled in the local edition and has no deployment authority.
-- The quickstart was validated on one Apple Silicon Mac only.
-- Linux, Windows, Intel Mac, and other macOS configurations are untested for `v0.1.0`.
+## Lifecycle
 
-The containerized architecture may work elsewhere, but this release makes no support claim for those environments. Community test reports and contributions are welcome.
-
-## Operate and remove
-
-```bash
+```sh
 ./robostew status
 ./robostew stop
 ./robostew start
@@ -69,28 +79,34 @@ The containerized architecture may work elsewhere, but this release makes no sup
 ./robostew uninstall --purge
 ```
 
-`uninstall` preserves the `robostew-data` Docker volume. `uninstall --purge` removes RoboStew containers, network, data volume, and the exact locally built `robostew/control-plane:0.1.0` image while leaving the repository, Docker Desktop, shared base images, and unrelated Docker resources untouched.
+Uninstall preserves the selected instance's state, collector journal and
+credentials. **Purge permanently removes those three volumes and its exact local
+control-plane and state-store image tags.** Neither command deletes the checkout, Docker Desktop, shared base
+images or unrelated projects. Choose a different port/instance if needed; see
+the [quickstart](docs/QUICKSTART.md).
 
 ## Documentation
 
-- [Quickstart](docs/QUICKSTART.md)
-- [Installation and removal contract](docs/INSTALLATION-CONTRACT.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Capability matrix](docs/CAPABILITY-MATRIX.md)
-- [Security boundaries](docs/SECURITY-BOUNDARIES.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Known limitations](docs/LIMITATIONS.md)
-- [Local validation evidence](docs/LOCAL-VALIDATION.md)
-- [Azure/Dell/EVE reference deployment](docs/REFERENCE-DEPLOYMENT.md)
+- [Quickstart and scenarios](docs/QUICKSTART.md)
+- [Architecture and diagram](docs/ARCHITECTURE.md)
+- [v0.2.0 scope](docs/V0.2.0-SCOPE.md) and [implementation specification](docs/V0.2.0-SPEC.md)
+- [Capabilities](docs/CAPABILITY-MATRIX.md) and [platform validation](docs/PLATFORM-MATRIX.md)
+- [Installation/removal/rollback contract](docs/INSTALLATION-CONTRACT.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md) and [limitations](docs/LIMITATIONS.md)
+- [Security boundaries](docs/SECURITY-BOUNDARIES.md) and [private reporting](SECURITY.md)
+- [Validation evidence](docs/V0.2.0-VALIDATION.md) and [release checklist](docs/RELEASE-CHECKLIST.md)
+- [Dependencies/licenses](docs/THIRD-PARTY.md), [changelog](CHANGELOG.md), [contributing](CONTRIBUTING.md)
 
-## Reference deployment
+## Reference source, not laptop runtime
 
-The separate reference architecture demonstrates an Azure-hosted control plane observing five inert workloads on LF Edge EVE running on a Dell Ubuntu host. Optional managed-identity AI and bounded NemoClaw/OpenShell paths were also validated privately.
-
-That reference work is evidence of cloud/edge integration, not a one-command cloud installer and not evidence that the laptop edition supports Ubuntu.
-
-The repository includes [tested reference implementations](reference/README.md) for runtime truth, server-side response projection, EVE inventory reconciliation, a bounded Azure OpenAI advisor, a NemoClaw/OpenShell request boundary, and authenticated telemetry intake. These modules are inspectable examples; they are not started by the local quickstart and do not recreate the private deployment.
+[reference/](reference/README.md) preserves tested, environment-independent
+Azure/Dell/EVE, telemetry and advisory AI/OpenShell patterns. These are not
+installed by the quickstart, a cloud installer, current provider-availability
+evidence or expanded platform support. The [reference deployment](docs/REFERENCE-DEPLOYMENT.md)
+documents its separate historical validation boundary.
 
 ## License
 
-RoboStew is released under Apache License 2.0. Third-party components remain under their respective licenses.
+Apache License 2.0: [LICENSE](LICENSE), [NOTICE](NOTICE).
+Third-party components retain their own licenses. No affiliation or endorsement
+by referenced vendors is implied.

@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
 
 WORKDIR /app
+LABEL com.robostew.owned="true" com.robostew.component="control-plane" org.opencontainers.image.version="0.2.0"
 
 # RoboStew uses only Node.js built-ins at runtime. Remove unused package-manager
 # trees so their tooling-only dependencies are not shipped in the final image.
-RUN rm -rf \
+RUN apk add --no-cache libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 \
+    && rm -rf \
     /opt/yarn* \
     /usr/local/bin/corepack \
     /usr/local/bin/npm \

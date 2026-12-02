@@ -1,46 +1,36 @@
-# Contributing to RoboStew
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
-RoboStew welcomes focused contributions that improve truthful fleet visibility, reproducible local operation, security boundaries, documentation, or tested platform portability.
+# Contributing
 
-## Before opening a change
+Focused contributions to truthful task visibility, bounded collection, reproducible
+operation, tests, security and documentation are welcome.
 
-- Search existing issues and discussions.
-- Keep kinetic robot control outside `v0.1.x`.
-- Do not weaken the advisory-only AI boundary.
-- Do not add static healthy or ready states where a functional probe can exist.
-- Do not commit credentials, private infrastructure identifiers, generated dependencies, databases, or raw operational evidence.
-- Discuss large architecture or platform-support changes before implementation.
+Discuss architecture/platform expansions first. Do not add static healthy claims,
+autonomous physical control, private configuration, credentials or raw telemetry.
+Reference AI examples remain advisory/non-deploying; do not imply installed support.
 
-## Local workflow
+## Checks
 
-```bash
-./robostew start
-./scripts/validate_local_release.sh
-./robostew uninstall --purge
-```
+Developer tests require Node.js; runtime installation does not.
 
-Also run:
-
-```bash
+```sh
 node --test local/tests/*.test.mjs
-docker compose --file compose.yaml config --quiet
+find reference -name '*.test.mjs' -exec node --test {} +
+ROBOSTEW_PORT=8082 ./scripts/validate_local_release.sh
 ```
 
-## Pull requests
+The runtime check expects that selected instance already running. The complete
+lifecycle suite intentionally creates, alters and purges only a fresh disposable
+test instance. Do not point it at an instance containing valuable evidence:
 
-A useful pull request includes:
+```sh
+ROBOSTEW_INSTANCE=robostew-acceptance-lifecycle ROBOSTEW_PORT=8084 node scripts/validate_v020_lifecycle.mjs
+```
 
-- one clearly bounded purpose;
-- tests for changed behavior;
-- documentation for user-visible changes;
-- an explicit platform and environment statement;
-- no unsupported compatibility claim;
-- no unrelated generated files.
+It refuses pre-existing instance resources. Keep screenshots free of URLs and
+private identifiers. Include purpose, tests, docs and exact platform evidence in
+changes. Linux CI is not Ubuntu support. Community test reports should include
+OS/architecture, Docker/Compose versions, commit, timing and lifecycle outcomes.
 
-Contributions are submitted under Apache License 2.0 as described in Section 5 of the license.
-
-## Platform test reports
-
-Linux, Windows, Intel Mac, and other macOS configurations are untested in `v0.1.0`. Reports are valuable only when they include the exact operating system, architecture, Docker and Compose versions, start timing, demonstration result, restart result, uninstall result, and purge verification.
-
-One successful report is evidence for that host—not automatic support for the entire platform family.
+Contributions are under Apache License 2.0, Section 5. Report sensitive findings
+through [private reporting](SECURITY.md), not public issues.

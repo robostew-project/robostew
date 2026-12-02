@@ -1,202 +1,104 @@
 // SPDX-License-Identifier: Apache-2.0
-
-import http from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
-
-import { projectRobot, projectWorkload, publicEvent, summarizeFleet } from "./model.mjs";
+import { timingSafeEqual } from "node:crypto";
+import { serve, json, headers, readBody } from "./http.mjs";
 import { store } from "./store.mjs";
-
-const port = Number(process.env.PORT || 8080);
-const simulatorUrl = process.env.SIMULATOR_URL || "http://simulator:8090";
-const publicRoot = fileURLToPath(new URL("./public/", import.meta.url));
-
-const contentTypes = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".svg": "image/svg+xml",
-};
-
-function headers(type = "application/json; charset=utf-8") {
-  return {
-    "Content-Type": type,
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'",
-  };
+import { VERSION, initialState, acceptObservation, evaluateState, snapshot } from "./reliability.mjs";
+import { settings } from "./settings.mjs";
+const config = { ...settings(process.env), requireReceivedAfter: Date.now() };
+function clockNow() {
+  const now = Date.now();
+  if (now + config.skewMs < config.requireReceivedAfter) config.requireReceivedAfter = now;
+  return now;
 }
-
-function json(response, status, value) {
-  response.writeHead(status, headers());
-  response.end(JSON.stringify(value));
+const token = (await readFile("/run/robostew/collector-token", "utf8")).trim();
+let tail = Promise.resolve();
+function serialize(fn) { const next = tail.then(fn); tail = next.catch(() => {}); return next; }
+async function current(selectedIncidentId = null) {
+  return serialize(async () => {
+    const now = clockNow();
+    const state = evaluateState(await store.reliability() || initialState(), now, config);
+    await store.saveReliability(state);
+    return snapshot(state, now, config, selectedIncidentId);
+  });
 }
-
-async function bodyJson(request) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > 65536) throw new Error("request_too_large");
-    chunks.push(chunk);
+const sameToken = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value) &&
+  timingSafeEqual(Buffer.from(value), Buffer.from(token));
+const publicHost = value => /^(127\.0\.0\.1|localhost)(:\d{1,5})?$/.test(value || "");
+serve(async (req, res, path) => {
+  if (!publicHost(req.headers.host) ||
+      (req.headers.origin && req.headers.origin !== "http://" + req.headers.host) ||
+      req.headers["sec-fetch-site"] === "cross-site") return json(res, 403, { error: "forbidden" });
+  if (req.method !== "GET") return json(res, 405, { error: "read_only" });
+  if (path === "/healthz") {
+    const ready = (await store.ping()) === "PONG";
+    return json(res, ready ? 200 : 503, { state: ready ? "running" : "unreachable", version: VERSION });
   }
-  return JSON.parse(Buffer.concat(chunks).toString() || "{}");
-}
-
-function ageSeconds(value) {
-  if (!value) return Number.POSITIVE_INFINITY;
-  return Math.max(0, (Date.now() - Date.parse(value)) / 1000);
-}
-
-async function runtimeTruth() {
-  let stateStore = "unreachable";
-  try {
-    stateStore = (await store.ping()) === "PONG" ? "running" : "degraded";
-  } catch {
-    stateStore = "unreachable";
+  if (path === "/readyz") {
+    const view = await current();
+    return json(res, view.service.state === "running" && view.freshness.state === "fresh" ? 200 : 503,
+      { state: view.service.state, version: VERSION });
   }
-
-  const fleet = await store.fleet().catch(() => ({ robots: [], updatedAt: null }));
-  const workloads = await store.workloads().catch(() => []);
-  const freshWorkloads = workloads.filter((item) => ageSeconds(item.lastSeen) < 15);
-  const fleetState = fleet.robots.length > 0 && ageSeconds(fleet.updatedAt) < 20 ? "running" : "degraded";
-  const workloadState = freshWorkloads.length >= 2 ? "running" : "degraded";
-  const overall = [stateStore, fleetState, workloadState].every((value) => value === "running") ? "running" : "degraded";
-
-  return {
-    state: overall,
-    mode: "local simulation",
-    checkedAt: new Date().toISOString(),
-    components: [
-      { id: "control-plane", label: "Control plane", state: "running", evidence: "API request served" },
-      { id: "state-store", label: "State store", state: stateStore, evidence: stateStore === "running" ? "Valkey PING succeeded" : "Valkey PING failed" },
-      { id: "fleet-simulator", label: "Fleet simulator", state: fleetState, evidence: `${fleet.robots.length} simulated robots; telemetry age ${Math.round(ageSeconds(fleet.updatedAt))}s` },
-      { id: "inert-workloads", label: "Inert workloads", state: workloadState, evidence: `${freshWorkloads.length}/${workloads.length || 2} current heartbeats` },
-      { id: "ai-advisor", label: "AI advisor", state: "stopped", evidence: "Optional and not configured in the local edition" },
-    ],
-  };
-}
-
-async function appendEvent(event) {
-  const events = await store.events();
-  events.push(publicEvent(event));
-  await store.saveEvents(events);
-}
-
-async function api(request, response, pathname) {
-  if (request.method === "GET" && pathname === "/healthz") {
-    try {
-      const pong = await store.ping();
-      return json(response, pong === "PONG" ? 200 : 503, { status: pong === "PONG" ? "running" : "degraded" });
-    } catch {
-      return json(response, 503, { status: "unreachable" });
+  if (path.startsWith("/api/") || path === "/metrics") {
+    const match = path.match(/^\/api\/(robots|services|incidents)\/([a-z0-9-]{1,50})$/);
+    const view = await current(match?.[1] === "incidents" ? match[2] : null);
+    if (path === "/api/snapshot") return json(res, 200, view);
+    if (path === "/api/runtime/truth") return json(res, 200, {
+      version: VERSION, state: view.state, checkedAt: view.capturedAt,
+      components: [
+        { id: "control-plane", state: "running", evidence: "API request served" },
+        { id: "state-store", state: "running", evidence: "State read and write succeeded" },
+        { id: "collector", state: view.collector.state, evidence: view.freshness.state },
+        { id: "inspection", state: view.service.state, evidence: "Measured task outcomes, not process status" },
+      ],
+    });
+    if (match) {
+      const [kind, id] = [match[1], match[2]];
+      const entity = kind === "robots" ? view.robots.find(x => x.id === id) :
+        kind === "services" ? (view.service.id === id ? view.service : null) :
+          view.incidents.find(x => x.id === id);
+      if (!entity) return json(res, 404, { error: "evidence_not_available" });
+      return json(res, 200, { ...view, selection: { kind, id } });
     }
-  }
-
-  if (request.method === "GET" && pathname === "/api/runtime/truth") {
-    return json(response, 200, await runtimeTruth());
-  }
-
-  if (request.method === "GET" && pathname === "/api/fleet") {
-    const fleet = await store.fleet();
-    return json(response, 200, { ...fleet, robots: fleet.robots.map(projectRobot), simulated: true });
-  }
-
-  if (request.method === "GET" && pathname === "/api/workloads") {
-    const workloads = (await store.workloads()).map((item) => projectWorkload({
-      ...item,
-      state: ageSeconds(item.lastSeen) < 15 ? item.state : "unreachable",
-    }));
-    return json(response, 200, { workloads });
-  }
-
-  if (request.method === "GET" && pathname === "/api/events") {
-    return json(response, 200, { events: (await store.events()).map(publicEvent).slice(-20).reverse() });
-  }
-
-  if (request.method === "GET" && pathname === "/api/summary") {
-    const fleet = await store.fleet();
-    const workloads = await store.workloads();
-    return json(response, 200, summarizeFleet(fleet.robots.map(projectRobot), workloads.map(projectWorkload)));
-  }
-
-  if (request.method === "POST" && pathname === "/api/telemetry/batch") {
-    const input = await bodyJson(request);
-    if (!Array.isArray(input.robots) || input.robots.length < 1 || input.robots.length > 50) {
-      return json(response, 400, { error: "invalid_telemetry_batch" });
+    if (path === "/metrics") {
+      const lines = [
+        "# TYPE robostew_evidence_fresh gauge",
+        "robostew_evidence_fresh " + Number(view.freshness.state === "fresh"),
+        "# TYPE robostew_open_incidents gauge",
+        "robostew_open_incidents " + view.summary.openIncidents,
+        "# TYPE robostew_collector_dropped_batches gauge",
+        "robostew_collector_dropped_batches " + view.collector.droppedBatches,
+        "# TYPE robostew_task_window_requests gauge",
+      ];
+      for (const robot of view.robots)
+        for (const outcome of ["successful", "errors", "timeouts"])
+          lines.push('robostew_task_window_requests{robot="' + robot.id + '",outcome="' + outcome + '"} ' + robot.metrics[outcome]);
+      if (view.service.metrics.p95Ms !== null)
+        lines.push("robostew_service_window_p95_milliseconds " + view.service.metrics.p95Ms);
+      res.writeHead(200, headers("text/plain; version=0.0.4; charset=utf-8"));
+      return res.end(lines.join("\n") + "\n");
     }
-    const robots = input.robots.map(projectRobot);
-    const stage = String(input.stage || "telemetry").slice(0, 40);
-    const updatedAt = new Date().toISOString();
-    await store.saveFleet({ robots, stage, updatedAt, simulated: true });
-    if (input.recordEvent !== false) {
-      await appendEvent({ at: updatedAt, stage, message: String(input.message || `Fleet entered ${stage}`).slice(0, 180), tone: input.tone });
-    }
-    return json(response, 202, { accepted: robots.length, stage, simulated: true });
+    return json(res, 404, { error: "not_found" });
   }
-
-  if (request.method === "POST" && pathname === "/api/workloads/heartbeat") {
-    const input = await bodyJson(request);
-    const workload = projectWorkload({ ...input, state: "running", lastSeen: new Date().toISOString() });
-    if (!workload.id) return json(response, 400, { error: "invalid_workload" });
-    const workloads = await store.workloads();
-    const next = workloads.filter((item) => item.id !== workload.id);
-    next.push(workload);
-    await store.saveWorkloads(next);
-    return json(response, 202, { accepted: true, workload: workload.id });
-  }
-
-  if (request.method === "POST" && pathname === "/api/demo/run") {
-    try {
-      const result = await fetch(`${simulatorUrl}/run`, { method: "POST", signal: AbortSignal.timeout(20000) });
-      const value = await result.json();
-      return json(response, result.ok ? 200 : 409, {
-        status: result.ok ? "completed" : "busy",
-        scenario: "fleet-recovery",
-        stages: Number(value.stages || 0),
-        durationMs: Number(value.durationMs || 0),
-      });
-    } catch {
-      return json(response, 503, { status: "unreachable", scenario: "fleet-recovery" });
-    }
-  }
-
-  return false;
-}
-
-async function staticFile(response, pathname) {
-  const requested = pathname === "/" ? "index.html" : pathname.replace(/^\//, "");
-  const safe = normalize(requested).replace(/^(\.\.(\/|\\|$))+/, "");
-  const path = join(publicRoot, safe);
-  if (!path.startsWith(publicRoot)) return json(response, 404, { error: "not_found" });
-  try {
-    const content = await readFile(path);
-    response.writeHead(200, headers(contentTypes[extname(path)] || "application/octet-stream"));
-    response.end(content);
-  } catch {
-    json(response, 404, { error: "not_found" });
-  }
-}
-
-const server = http.createServer(async (request, response) => {
-  const pathname = new URL(request.url, "http://local.robostew").pathname;
-  try {
-    if (pathname === "/healthz" || pathname.startsWith("/api/")) {
-      const handled = await api(request, response, pathname);
-      if (handled === false) json(response, 404, { error: "not_found" });
-      return;
-    }
-    if (request.method !== "GET") return json(response, 405, { error: "method_not_allowed" });
-    await staticFile(response, pathname);
-  } catch (error) {
-    const code = error?.message === "request_too_large" ? 413 : 500;
-    json(response, code, { error: code === 413 ? "request_too_large" : "internal_error" });
-  }
-});
-
-server.listen(port, "0.0.0.0", () => {
-  console.log(`RoboStew local control plane listening on ${port}`);
-});
+  const assets = { "/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
+    "/view.mjs": "view.mjs", "/styles.css": "styles.css" };
+  const name = assets[path];
+  if (!name) return json(res, 404, { error: "not_found" });
+  const mime = name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : "text/javascript";
+  const file = await readFile(new URL("./public/" + name, import.meta.url));
+  res.writeHead(200, headers(mime + "; charset=utf-8")); res.end(file);
+}, Number(process.env.PORT || 8080));
+serve(async (req, res, path) => {
+  if (req.method !== "POST" || path !== "/observations") return json(res, 404, { error: "not_found" });
+  if (!sameToken(req.headers["x-robostew-token"])) return json(res, 401, { error: "unauthorized" });
+  const input = await readBody(req);
+  const outcome = await serialize(async () => {
+    const now = clockNow();
+    const result = acceptObservation(await store.reliability() || initialState(), input, now, config);
+    if (result.accepted) await store.saveReliability(evaluateState(result.state, now, config));
+    return { accepted: result.accepted, reason: result.reason };
+  });
+  json(res, 202, outcome);
+}, 8091);
+setInterval(() => current().catch(() => {}), 5000);
+console.log("RoboStew " + VERSION + " local API started; private intake enabled.");
