@@ -95,6 +95,7 @@ the [quickstart](docs/QUICKSTART.md).
 - [Troubleshooting](docs/TROUBLESHOOTING.md) and [limitations](docs/LIMITATIONS.md)
 - [Security boundaries](docs/SECURITY-BOUNDARIES.md) and [private reporting](SECURITY.md)
 - [Validation evidence](docs/V0.2.0-VALIDATION.md) and [release checklist](docs/RELEASE-CHECKLIST.md)
+- [Complete artifact index](docs/ARTIFACTS.md)
 - [Dependencies/licenses](docs/THIRD-PARTY.md), [changelog](CHANGELOG.md), [contributing](CONTRIBUTING.md)
 
 ## Reference source, not laptop runtime

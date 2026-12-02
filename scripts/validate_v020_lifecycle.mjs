@@ -40,6 +40,7 @@ let started=false;
 try {
   const begin=performance.now();await launch("start");started=true;
   const initialStartSeconds=Number(((performance.now()-begin)/1000).toFixed(2));
+  await run("node",["scripts/validate_v020_runtime.mjs"],{timeout:60000});
   const ids=async()=>(await docker(...compose,"ps","--status","running","-q")).trim().split(/\s+/);
   assert.equal((await ids()).length,5);
   const credential=()=>docker(...compose,"exec","-T","control-plane","node","-e",

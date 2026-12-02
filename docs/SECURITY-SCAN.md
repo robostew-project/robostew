@@ -6,7 +6,8 @@ Date: 2026-12-01 America/Los_Angeles (scanner JSON timestamps use UTC).
 
 ## Recorded gates
 
-- Gitleaks v8.30.1: redacted source-tree scan, no findings.
+- Gitleaks v8.30.1: redacted source-tree and candidate reachable-history scans, no findings.
+  The initial candidate history scan covered three commits.
 - Trivy v0.77.0: source secrets/configuration/vulnerability checks and both
   built-image vulnerability/secret checks, zero HIGH/CRITICAL findings.
 - No suppression/ignore list was added to hide these findings.
